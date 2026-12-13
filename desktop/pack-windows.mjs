@@ -27,7 +27,37 @@ const archiveName = `electron-v${electron.version}-win32-x64.zip`;
 const expected = checksums[archiveName] ?? null;
 
 if (process.platform === 'win32' && process.arch === 'x64') {
-  await fs.cp(path.join(electronRoot, 'dist'), directory, { recursive: true });
+  try {
+    await fs.stat(path.join(electronRoot, 'dist', 'electron.exe'));
+    await fs.cp(path.join(electronRoot, 'dist'), directory, { recursive: true });
+  } catch {
+    if (!/^[a-f0-9]{64}$/.test(expected ?? '')) throw new Error('Missing pinned official Electron checksum.');
+    const runtime = path.join(directory, archiveName);
+    const h = await fs.open(runtime, 'wx', 0o600);
+    try {
+      const r = await fetch(`https://github.com/electron/electron/releases/download/v${electron.version}/${archiveName}`);
+      if (!r.ok || !r.body) throw new Error(`Official runtime download failed: HTTP ${r.status}`);
+      let bytes = 0;
+      const hash = createHash('sha256');
+      for await (const chunk of r.body) {
+        bytes += chunk.length;
+        if (bytes > 300 * 1024 ** 2) throw new Error('Runtime exceeds package size budget.');
+        hash.update(chunk);
+        let offset = 0;
+        while (offset < chunk.length) {
+          const result = await h.write(chunk, offset, chunk.length - offset);
+          if (!result.bytesWritten) throw new Error('Runtime write stalled.');
+          offset += result.bytesWritten;
+        }
+      }
+      if (hash.digest('hex') !== expected) throw new Error('Official runtime checksum mismatch.');
+    } finally {
+      await h.close();
+    }
+    const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    await run(winTar, ['-xf', runtime, '-C', directory], { timeout: 180000 });
+    await fs.unlink(runtime);
+  }
 } else {
   if (!/^[a-f0-9]{64}$/.test(expected ?? '')) throw new Error('Missing pinned official Electron checksum.');
   const runtime = path.join(directory, archiveName);
@@ -95,7 +125,8 @@ await fs.writeFile(
 const filename = `${name}.zip`;
 const archivePath = path.join(output, filename);
 if (process.platform === 'win32') {
-  await run('tar', ['-a', '-cf', archivePath, '-C', output, name], { timeout: 300000 });
+  const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  await run(winTar, ['-a', '-cf', archivePath, '-C', output, name], { timeout: 300000 });
 } else {
   await run('zip', ['-q', '-r', archivePath, name], { cwd: output, timeout: 180000 });
 }

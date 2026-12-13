@@ -26,7 +26,8 @@ async function ensureWindowsNodeDev(explicitInclude) {
       const res = await fetch(`${baseUrl}/node-${process.version}-headers.tar.gz`);
       if (!res.ok) throw new Error(`Failed to download Node headers (${res.status}). Pass include dir explicitly.`);
       writeFileSync(tgzPath, Buffer.from(await res.arrayBuffer()));
-      const tar = spawnSync('tar', ['-xzf', tgzPath, '-C', cacheBase], { stdio: 'inherit' });
+      const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+      const tar = spawnSync(existsSync(winTar) ? winTar : 'tar', ['-xzf', tgzPath, '-C', cacheBase], { stdio: 'inherit' });
       rmSync(tgzPath, { force: true });
       if (tar.error || tar.status !== 0) throw tar.error ?? new Error('Failed to extract Node headers tarball.');
     }
