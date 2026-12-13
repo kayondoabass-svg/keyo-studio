@@ -38,15 +38,26 @@ export class DesktopController extends EventEmitter {
       candidate.on('message', event => { this.receive(event).catch(error => this.failed(error.message)); });
       candidate.on('error', error => this.failed(error.message));
       candidate.on('exit', () => { if (this.worker === candidate) this.failed('Model worker exited.'); });
-      if (previous) await previous.terminate();
+      if (previous) await this.#shutdownWorker(previous);
     } catch (error) { if (candidate) await candidate.terminate(); throw error; }
     finally { this.loading = false; this.changed(); }
     return this.state();
   }
+  async #shutdownWorker(worker) {
+    if (!worker) return;
+    await new Promise(resolve => {
+      const timer = setTimeout(resolve, 1500);
+      const onMsg = data => { if (data?.type === 'closed') { clearTimeout(timer); worker.off('message', onMsg); resolve(); } };
+      worker.on('message', onMsg);
+      worker.once('exit', () => { clearTimeout(timer); resolve(); });
+      try { worker.postMessage({ type: 'close' }); } catch { clearTimeout(timer); resolve(); }
+    });
+    await worker.terminate();
+  }
   async unload() {
     if (this.active || this.finishing || this.loading) throw new Error('Finish or cancel the current operation first.');
     const worker=this.worker; this.worker=null; this.model=null;
-    if (worker) await worker.terminate();
+    await this.#shutdownWorker(worker);
     this.changed(); return this.state();
   }
   async generate(request) {
@@ -128,6 +139,6 @@ export class DesktopController extends EventEmitter {
   async close() {
     this.cancel();
     if (this.active) await this.failed('The app closed during generation.');
-    else { const worker=this.worker; this.worker=null; if (worker) await worker.terminate(); }
+    else { const worker=this.worker; this.worker=null; await this.#shutdownWorker(worker); }
   }
 }

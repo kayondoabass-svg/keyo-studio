@@ -6,6 +6,11 @@ try {
   parentPort.postMessage({type:'ready', info:engine.info()});
   let busy = false;
   parentPort.on('message', async request => {
+    if (request.type === 'close') {
+      try { engine.close?.(); } catch {}
+      parentPort.postMessage({ type: 'closed' });
+      return;
+    }
     if (request.type !== 'generate' && request.type !== 'embed') return;
     if (busy) { parentPort.postMessage({type:'error', id:request.id, error:'Runner busy.'}); return; }
     busy = true;
