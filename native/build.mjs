@@ -58,7 +58,8 @@ if (process.platform === 'win32') {
     '/nologo', '/std:c++17', '/O2', '/LD', '/EHsc', '/MD', '/fp:precise',
     '/DNAPI_VERSION=8', `/I${includeDir}`, sourceFile,
     `/Fe:${temporary}`, `/Fo:${path.join(output, `keyo-kernels-${process.pid}.obj`)}`,
-    '/link', nodeLib, `/IMPLIB:${path.join(output, `keyo-kernels-${process.pid}.lib`)}`,
+    '/link', nodeLib, 'delayimp.lib', '/DELAYLOAD:node.exe',
+    `/IMPLIB:${path.join(output, `keyo-kernels-${process.pid}.lib`)}`,
   ];
   let result = spawnSync('cl.exe', clArgs, { stdio: 'inherit' });
   if (result.error && result.error.code === 'ENOENT') {
@@ -90,7 +91,14 @@ if (process.platform === 'win32') {
     throw new Error('Node development headers are required. Run: node native/build.mjs /path/to/include/node');
   const args = ['-std=c++17', '-O3', '-fPIC', '-shared', '-pthread', '-ffp-contract=off', '-fno-fast-math',
     '-DNAPI_VERSION=8', '-I', include, sourceFile, '-o', temporary];
-  if (process.platform === 'darwin') args.push('-undefined', 'dynamic_lookup');
+  if (process.platform === 'darwin') {
+    args.push('-undefined', 'dynamic_lookup');
+    const macArch = process.env.KEYO_MACOS_ARCH;
+    if (macArch) {
+      if (!['arm64', 'x86_64'].includes(macArch)) throw new Error(`Unsupported KEYO_MACOS_ARCH: ${macArch}`);
+      args.push('-arch', macArch);
+    }
+  }
   const result = spawnSync('c++', args, { stdio: 'inherit' });
   if (result.error || result.status !== 0) {
     rmSync(temporary, { force: true });

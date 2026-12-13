@@ -33,7 +33,7 @@ async function copySource(directory,prefix='') {
     if (entry.isDirectory() && ['src','native','desktop','desktop/renderer','desktop/renderer/locales','bin'].includes(relative))
       await copySource(path.join(directory,entry.name),relative+'/');
     else if (entry.isFile() && (['package.json','LICENSE','README.md','CONTRIBUTING.md','SECURITY.md','bin/keyo.mjs'].includes(relative) ||
-      /^src\/[a-z-]+\.mjs$/.test(relative) || ['native/kernels.cc','native/build.mjs'].includes(relative) || /^desktop\/[a-z-]+\.(?:mjs|cjs|md)$/.test(relative) ||
+      /^src\/[a-z0-9-]+\.mjs$/.test(relative) || ['native/kernels.cc','native/build.mjs'].includes(relative) || /^desktop\/[a-z-]+\.(?:mjs|cjs|md)$/.test(relative) ||
       /^desktop\/renderer\/[a-z-]+\.(?:html|css|mjs|svg)$/.test(relative) ||
       /^desktop\/renderer\/locales\/[a-z-]+\.mjs$/.test(relative))) {
       const target=path.join(appDirectory,relative);
@@ -43,11 +43,20 @@ async function copySource(directory,prefix='') {
   }
 }
 await copySource(root);
+const nativeAddon = path.join(root, 'native/generated/keyo-kernels.node');
+let hasNative = false;
+try {
+  await fs.stat(nativeAddon);
+  await fs.mkdir(path.join(appDirectory, 'native/generated'), { recursive: true });
+  await fs.copyFile(nativeAddon, path.join(appDirectory, 'native/generated/keyo-kernels.node'));
+  hasNative = true;
+} catch {}
 const filename=`${name}.tar.gz`;
 await run('tar',['-czf',path.join(output,filename),'-C',output,name],{timeout:180000});
 const hash=createHash('sha256'); for await (const chunk of createReadStream(path.join(output,filename))) hash.update(chunk);
 const bytes=(await fs.stat(path.join(output,filename))).size;
 const release={name:'KEYO Studio',version:pkg.version,platform:'linux',architecture:process.arch,filename,bytes,sha256:hash.digest('hex'),
-  electronVersion:electron.version,signed:false,modelsIncluded:false,engine:'keyo-cpu',modelLimits:'4 GiB single / 32 GiB indexed checkpoint, 512 token context',nativeStatus:'unsigned developer alpha'};
+  electronVersion:electron.version,signed:false,modelsIncluded:false,engine:'keyo-cpu',cpuKernel:hasNative?'native':'javascript',
+  modelLimits:'4 GiB single / 32 GiB indexed checkpoint, 512 token context',nativeStatus:'unsigned developer alpha'};
 await fs.writeFile(path.join(output,'release.json'),JSON.stringify(release,null,2));
 console.log(JSON.stringify(release,null,2));

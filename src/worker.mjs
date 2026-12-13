@@ -2,7 +2,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { KeyoEngine } from './engine.mjs';
 
 try {
-  const engine = await KeyoEngine.load(workerData.directory);
+  const engine = await KeyoEngine.load(workerData.directory, workerData.options ?? {});
   parentPort.postMessage({type:'ready', info:engine.info()});
   let busy = false;
   parentPort.on('message', async request => {
