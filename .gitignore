@@ -5,6 +5,7 @@ models/
 weights/
 *.safetensors
 *.gguf
+!test/fixtures/**/*.gguf
 *.bin
 *.tgz
 *.tar.gz
