@@ -84,7 +84,7 @@ static bool has_avx2() {
   if (const char *env = std::getenv("KEYO_SIMD")) {
     if (std::strcmp(env, "scalar") == 0) return false;
   }
-#if defined(KEYO_X86_64)
+#if defined(KEYO_X86_64) && (defined(__GNUC__) || defined(__clang__))
   static const bool supported = [] {
     __builtin_cpu_init();
     return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");

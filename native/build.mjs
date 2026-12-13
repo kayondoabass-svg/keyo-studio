@@ -64,8 +64,18 @@ if (process.platform === 'win32') {
   if (result.error && result.error.code === 'ENOENT') {
     const vcvars = findWindowsVcvars();
     if (!vcvars) throw new Error('MSVC cl.exe not found. Run from a Visual Studio Developer Prompt or install Build Tools for Visual Studio.');
-    const cmdLine = `call "${vcvars}" >nul && cl.exe ${clArgs.map(a => `"${a}"`).join(' ')}`;
-    result = spawnSync('cmd.exe', ['/d', '/s', '/c', cmdLine], { stdio: 'inherit' });
+    const tmpBat = path.join(output, `build-${process.pid}.cmd`);
+    const batLines = [
+      '@echo off',
+      `call "${vcvars}" >nul || exit /b 1`,
+      `cl.exe ${clArgs.map(a => `"${a}"`).join(' ')}`,
+    ];
+    writeFileSync(tmpBat, batLines.join('\r\n') + '\r\n');
+    try {
+      result = spawnSync('cmd.exe', ['/d', '/c', tmpBat], { stdio: 'inherit' });
+    } finally {
+      rmSync(tmpBat, { force: true });
+    }
   }
   for (const ext of ['.obj', '.lib', '.exp']) rmSync(path.join(output, `keyo-kernels-${process.pid}${ext}`), { force: true });
   if (result.error || result.status !== 0) {
