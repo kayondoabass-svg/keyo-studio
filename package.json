@@ -1,6 +1,6 @@
 {
   "name": "@afro-ai/keyo-studio",
-  "version": "0.3.0-alpha.2",
+  "version": "0.3.0-alpha.3",
   "description": "KEYO Studio LLM/SLM Runner: an independent, inspectable CPU inference engine",
   "type": "module",
   "license": "MIT",
@@ -19,5 +19,6 @@
     "pack:windows": "node desktop/pack-windows.mjs",
     "pack:macos": "node desktop/pack-macos.mjs"
   },
-  "devDependencies": { "electron": "^44.7.0" }
+  "devDependencies": { "electron": "^44.7.0",
+    "resedit": "^3.1.1" }
 }
