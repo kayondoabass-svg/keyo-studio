@@ -1,11 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, hostAllowed } from '../src/server.mjs';
 import { parseKeyofile, ForkStore, contextPreset } from '../src/keyofile.mjs';
-import { writeFixture } from './fixture.mjs';
+import { fixture, safetensors, writeFixture } from './fixture.mjs';
+
+async function writeChatFixture(directory) {
+  await mkdir(directory, {recursive:true});
+  const f = fixture('qwen2');
+  f.config.vocab_size = 259;
+  for (const name of ['model.embed_tokens.weight', 'lm_head.weight']) {
+    const tensor = f.tensors.get(name);
+    const data = new Float32Array(259 * 4);
+    data.set(tensor.data);
+    f.tensors.set(name, {shape:[259,4], data});
+  }
+  f.tokenizer.added_tokens.push(
+    {id:257, content:'<|im_start|>', special:true},
+    {id:258, content:'<|im_end|>', special:true},
+  );
+  await Promise.all([
+    writeFile(path.join(directory,'config.json'), JSON.stringify(f.config)),
+    writeFile(path.join(directory,'tokenizer.json'), JSON.stringify(f.tokenizer)),
+    writeFile(path.join(directory,'model.safetensors'), safetensors(f.tensors)),
+  ]);
+}
 
 test('Keyofile parsing is strict and forks never overwrite', async () => {
   const recipe = parseKeyofile('# demo\nFROM qwen25-05b-instruct\nSYSTEM """\nBe brief.\n"""\nPARAMETER context 1024\nPARAMETER temperature 0.5\nPARAMETER stop "END"\n');
@@ -76,4 +97,26 @@ test('Ollama-style routes and OpenAI client fields work over the KEYO engine', a
     const image = await post('/v1/chat/completions', {messages:[{role:'user', content:[{type:'image_url', image_url:{url:'https://example.invalid/x.png'}}]}]});
     assert.equal(image.status, 400);
   } finally { await runner.close(); await rm(directory, {recursive:true, force:true}); }
+});
+
+test('OpenAI and Ollama chat routes generate with KEYO ChatML templates', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'keyo-chat-vps-'));
+  await writeChatFixture(directory);
+  const token = 'chat-test-credential-not-a-real-secret';
+  const runner = await startServer({directory, token, port:0, name:'chat-model'});
+  const base = `http://127.0.0.1:${runner.port}`;
+  const headers = {Authorization:`Bearer ${token}`, 'Content-Type':'application/json'};
+  const post = (url, body) => fetch(base + url, {method:'POST', headers, body:JSON.stringify(body)});
+  try {
+    assert.equal(runner.info.chatTemplate, 'chatml');
+    const openai = await (await post('/v1/chat/completions', {
+      model:'chat-model', messages:[{role:'developer',content:'Be short.'},{role:'user',content:[{type:'text',text:'Hi'}]}], max_completion_tokens:3,
+    })).json();
+    assert.equal(openai.choices[0].message.content, 'aaa');
+    const ollama = await (await post('/api/chat', {
+      model:'chat-model', messages:[{role:'user',content:'Hi'}], options:{num_predict:3}, stream:false,
+    })).json();
+    assert.equal(ollama.message.content, 'aaa');
+    assert.equal(ollama.done, true);
+  } finally { await runner.close(); await rm(directory,{recursive:true,force:true}); }
 });

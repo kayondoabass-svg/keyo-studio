@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { writeFixture } from './fixture.mjs';
@@ -13,13 +14,13 @@ test('CLI creates a Keyofile fork and serves it under its fork name', async () =
   await writeFixture(model);
   const recipe = path.join(home, 'Keyofile');
   await writeFile(recipe, `FROM ${model}\nSYSTEM Be concise.\nPARAMETER max_tokens 3\n`);
-  const cli = new URL('../bin/keyo.mjs', import.meta.url);
-  const env = {...process.env, HOME:home, KEYO_API_TOKEN:'cli-test-token-12345678901234567890'};
+  const cli = fileURLToPath(new URL('../bin/keyo.mjs', import.meta.url));
+  const env = {...process.env, HOME:home, USERPROFILE:home, KEYO_API_TOKEN:'cli-test-token-12345678901234567890'};
   let server;
   try {
-    execFileSync(process.execPath, [cli.pathname, 'create', 'helper', '-f', recipe], {env, encoding:'utf8'});
-    assert.equal(execFileSync(process.execPath, [cli.pathname, 'forks'], {env, encoding:'utf8'}).trim(), 'helper');
-    server = spawn(process.execPath, [cli.pathname, 'serve', 'helper', '--port', '0'], {env, stdio:['ignore','pipe','pipe']});
+    execFileSync(process.execPath, [cli, 'create', 'helper', '-f', recipe], {env, encoding:'utf8'});
+    assert.equal(execFileSync(process.execPath, [cli, 'forks'], {env, encoding:'utf8'}).trim(), 'helper');
+    server = spawn(process.execPath, [cli, 'serve', 'helper', '--port', '0'], {env, stdio:['ignore','pipe','pipe']});
     let output = '';
     const ready = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`CLI did not become ready: ${output}`)), 5000);
